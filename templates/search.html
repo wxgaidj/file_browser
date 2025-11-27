@@ -1,0 +1,105 @@
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+body { font-family: Arial; margin: 20px; max-width: 1400px; }
+.nav-bar { margin: 10px 0; padding: 10px; background: #f0f0f0; }
+.nav-bar a { margin-right: 15px; text-decoration: none; color: #0066cc; }
+.nav-bar a:hover { text-decoration: underline; }
+.result-item { padding: 8px; margin: 5px 0; border-left: 3px solid #ddd; background: #f9f9f9; }
+.result-item:hover { background: #f0f0f0; }
+.item-name { font-weight: bold; font-size: 14px; }
+.item-path { color: #666; font-size: 12px; margin: 3px 0; }
+.item-info { color: #999; font-size: 12px; }
+.item-actions { margin-top: 5px; }
+.item-actions a { margin-right: 10px; color: #0066cc; text-decoration: none; }
+.item-actions a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="nav-bar">
+<a href="/browse">🏠 返回浏览</a> | <a href="/">首页</a>
+</div>
+<h2>高级搜索</h2>
+
+<form method="get">
+关键词:<input name="q" value="{{q}}" style="width: 200px;" placeholder="输入搜索关键词..." autofocus>
+<button type="submit">🔍 搜索</button>
+</form>
+
+{% if q %}
+<!-- 只在有搜索关键词时显示结果 -->
+<h3>目录匹配 ({{dir_results|length}} 个)</h3>
+{% if dir_results|length > 0 %}
+<div>
+{% for path,name in dir_results %}
+<div class="result-item">
+<div class="item-name">📁 {{ highlight(name) }}</div>
+<div class="item-path">路径: /{{ path }}</div>
+<div class="item-actions">
+<a href="/browse?path={{path|urlencode}}">📂 打开目录</a>
+</div>
+</div>
+{% endfor %}
+</div>
+{% else %}
+<p style="color: #999;">未找到匹配的目录</p>
+{% endif %}
+
+<h3>文件匹配 (共 {{total_files}} 个，当前页 {{page}}/{{pages}})</h3>
+{% if items|length > 0 %}
+<div>
+{% for path,name,size,mtime,parent_dir in items %}
+<div class="result-item">
+<div class="item-name">📄 {{ highlight(name) }}</div>
+<div class="item-path">路径: /{{ path }}</div>
+<div class="item-info">大小: {{size}} bytes | 修改时间: {{mtime|datetimeformat}}</div>
+<div class="item-actions">
+<a href="/view?path={{path|urlencode}}" target="_blank">👁️ 查看</a>
+<a href="/download?path={{path|urlencode}}">⬇️ 下载</a>
+<a href="/browse?path={{parent_dir|urlencode}}">📂 打开所在目录</a>
+</div>
+</div>
+{% endfor %}
+</div>
+{% else %}
+<p style="color: #999;">未找到匹配的文件</p>
+{% endif %}
+
+{% if pages > 1 %}
+<div style="margin: 20px 0; padding: 10px; background: #f0f0f0;">
+<strong>分页:</strong>
+{% if page > 1 %}
+<a href="?q={{q}}&page=1">首页</a>
+<a href="?q={{q}}&page={{page-1}}">上一页</a>
+{% endif %}
+
+{% for i in range(1, pages+1) %}
+{% if i == page %}
+<strong style="margin: 0 5px; color: #ff4444;">{{i}}</strong>
+{% elif i <= 3 or i > pages-3 or (i >= page-2 and i <= page+2) %}
+<a href="?q={{q}}&page={{i}}" style="margin: 0 5px;">{{i}}</a>
+{% elif i == 4 or i == pages-3 %}
+<span>...</span>
+{% endif %}
+{% endfor %}
+
+{% if page < pages %}
+<a href="?q={{q}}&page={{page+1}}">下一页</a>
+<a href="?q={{q}}&page={{pages}}">末页</a>
+{% endif %}
+</div>
+{% endif %}
+
+{% else %}
+<!-- 没有搜索关键词时显示提示 -->
+<div style="text-align: center; padding: 60px 20px; color: #999;">
+<div style="font-size: 48px; margin-bottom: 20px;">🔍</div>
+<h3 style="color: #666;">请输入关键词开始搜索</h3>
+<p>支持搜索文件名和目录名</p>
+<p style="font-size: 12px; margin-top: 20px;">
+提示：搜索会在所有文件和目录中查找包含关键词的项目
+</p>
+</div>
+{% endif %}
+</body></html>

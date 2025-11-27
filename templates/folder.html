@@ -1,0 +1,20 @@
+<a href="/">返回上级</a>
+<h3>当前目录：{{ path }}</h3>
+
+<h4>子目录</h4>
+<ul>
+{% for d in dirs %}
+  <li><a href="/folder/{{ path }}/{{ d.name }}">{{ d.name }}</a></li>
+{% endfor %}
+</ul>
+
+<h4>文件</h4>
+<ul>
+{% for f in files %}
+  <li>
+    {{ f.name }} - {{ f.size }} bytes
+    <a href="/download/{{ path }}/{{ f.name }}">下载</a> |
+    <a href="/view/{{ path }}/{{ f.name }}">预览</a>
+  </li>
+{% endfor %}
+</ul>

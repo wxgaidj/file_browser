@@ -1,0 +1,428 @@
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+body { font-family: Arial; margin: 20px; max-width: 1600px; }
+.container { display: flex; gap: 20px; }
+.file-list { flex: 1; min-width: 600px; }
+.upload-area-container { flex: 0 0 350px; position: sticky; top: 20px; height: fit-content; }
+.actions { margin: 20px 0; padding: 10px; background: #f0f0f0; }
+.item { padding: 5px; margin: 3px 0; word-wrap: break-word; }
+.item:hover { background: #f5f5f5; }
+.item a { display: inline-block; max-width: 800px; word-break: break-all; }
+button { margin-left: 10px; padding: 3px 8px; cursor: pointer; }
+.delete-btn { background: #ff4444; color: white; border: none; }
+.upload-form, .mkdir-form { display: inline-block; margin-right: 20px; }
+.breadcrumb { font-size: 18px; margin: 10px 0; word-wrap: break-word; }
+.breadcrumb a { color: #0066cc; text-decoration: none; padding: 2px 5px; }
+.breadcrumb a:hover { background: #e6f2ff; text-decoration: underline; }
+.breadcrumb span { color: #666; }
+ul { list-style: none; padding-left: 0; }
+
+.drop-zone {
+    border: 3px dashed #ccc;
+    border-radius: 10px;
+    padding: 40px;
+    text-align: center;
+    background: #f9f9f9;
+    transition: all 0.3s;
+    cursor: pointer;
+}
+.drop-zone:hover {
+    border-color: #0066cc;
+    background: #f0f7ff;
+}
+.drop-zone.dragover {
+    border-color: #00cc66;
+    background: #e6ffe6;
+    transform: scale(1.02);
+}
+.drop-zone-icon {
+    font-size: 48px;
+    margin-bottom: 10px;
+}
+.drop-zone-text {
+    color: #666;
+    margin: 10px 0;
+}
+.upload-progress {
+    margin-top: 20px;
+    display: none;
+}
+.progress-bar {
+    width: 100%;
+    height: 20px;
+    background: #e0e0e0;
+    border-radius: 10px;
+    overflow: hidden;
+}
+.progress-fill {
+    height: 100%;
+    background: #4CAF50;
+    transition: width 0.3s;
+}
+.upload-status {
+    margin-top: 10px;
+    padding: 10px;
+    border-radius: 5px;
+    font-size: 14px;
+}
+.status-success {
+    background: #d4edda;
+    color: #155724;
+}
+.status-error {
+    background: #f8d7da;
+    color: #721c24;
+}
+.file-list-preview {
+    margin-top: 15px;
+    max-height: 200px;
+    overflow-y: auto;
+    text-align: left;
+    font-size: 12px;
+    background: white;
+    padding: 10px;
+    border-radius: 5px;
+    display: none;
+}
+.file-item {
+    padding: 3px 0;
+    color: #333;
+}
+</style>
+</head>
+<body>
+<h3>当前目录:</h3>
+<div class="breadcrumb">
+<a href="/browse">🏠 根目录</a>
+{% if path %}
+{% set parts = path.split('/') %}
+{% set accumulated = [] %}
+{% for part in parts %}
+{% if part %}
+{% set _ = accumulated.append(part) %}
+<span>/</span>
+<a href="/browse?path={{('/'.join(accumulated))|urlencode}}">{{ part }}</a>
+{% endif %}
+{% endfor %}
+{% endif %}
+</div>
+<div class="actions">
+<a href="/search">🔍 搜索</a>
+{% if path %}
+| <a href="/download_zip?path={{path|urlencode}}">📦 打包下载当前目录</a>
+{% endif %}
+<hr>
+<div class="upload-form">
+<form method="post" action="/upload" enctype="multipart/form-data" style="display:inline">
+<input type="hidden" name="path" value="{{path}}">
+📤 上传文件: <input type="file" name="file" required>
+<button type="submit">上传</button>
+</form>
+</div>
+<div class="mkdir-form">
+<form method="post" action="/mkdir" style="display:inline">
+<input type="hidden" name="path" value="{{path}}">
+📁 新建目录: <input type="text" name="dirname" placeholder="目录名（不能包含 / \ : * ? &quot; < > |）" required pattern="[^/\\:*?&quot;<>|]+" title="目录名不能包含: / \ : * ? &quot; < > |">
+<button type="submit">创建</button>
+</form>
+</div>
+</div>
+
+<div class="container">
+<div class="file-list">
+<h4>目录 ({{total_dirs}}) | 文件 ({{total_files}}) | 第 {{page}}/{{total_pages}} 页</h4>
+
+{% if total_pages > 1 %}
+<div style="margin: 10px 0; padding: 10px; background: #f9f9f9;">
+<strong>分页:</strong>
+{% if page > 1 %}
+<a href="/browse?path={{path|urlencode}}&page=1">首页</a>
+<a href="/browse?path={{path|urlencode}}&page={{page-1}}">上一页</a>
+{% endif %}
+<span style="margin: 0 10px;">第 {{page}} 页 / 共 {{total_pages}} 页</span>
+{% if page < total_pages %}
+<a href="/browse?path={{path|urlencode}}&page={{page+1}}">下一页</a>
+<a href="/browse?path={{path|urlencode}}&page={{total_pages}}">末页</a>
+{% endif %}
+</div>
+{% endif %}
+
+<ul>
+{% for d in dirs %}
+<li class="item">
+<a href="/browse?path={% if path %}{{(path ~ '/' ~ d)|urlencode}}{% else %}{{d|urlencode}}{% endif %}">📁 {{d}}/</a>
+{% if dir_is_symlink.get(d, False) %}
+<span style="color: #0066cc; font-size: 12px; margin-left: 5px;" title="符号链接">🔗</span>
+{% endif %}
+{% if dir_is_empty.get(d, False) %}
+<span style="color: #999; font-size: 12px; margin-left: 5px;">(空)</span>
+{% endif %}
+<a href="/download_zip?path={% if path %}{{(path ~ '/' ~ d)|urlencode}}{% else %}{{d|urlencode}}{% endif %}" style="margin-left: 10px; color: #0066cc; text-decoration: none;">📦 打包下载</a>
+{% if dir_deletable.get(d, 1) == 1 %}
+<form method="post" action="/delete_dir" style="display:inline" onsubmit="return confirm('确定删除目录 {{d}} 及其所有内容？')">
+<input type="hidden" name="path" value="{% if path %}{{path}}/{{d}}{% else %}{{d}}{% endif %}">
+<button type="submit" class="delete-btn">删除</button>
+</form>
+{% else %}
+<span style="color: #999; font-size: 12px; margin-left: 10px;">🔒 初始目录</span>
+{% endif %}
+</li>
+{% endfor %}
+{% for f in files %}
+<li class="item">
+📄 {{f}}
+{% if file_is_symlink.get(f, False) %}
+<span style="color: #0066cc; font-size: 12px; margin-left: 5px;" title="符号链接">🔗</span>
+{% endif %}
+<a href="/view?path={% if path %}{{(path ~ '/' ~ f)|urlencode}}{% else %}{{f|urlencode}}{% endif %}" target="_blank">查看</a>
+<a href="/download?path={% if path %}{{(path ~ '/' ~ f)|urlencode}}{% else %}{{f|urlencode}}{% endif %}">下载</a>
+{% if file_deletable.get(f, 1) == 1 %}
+<form method="post" action="/delete_file" style="display:inline" onsubmit="return confirm('确定删除文件 {{f}}？')">
+<input type="hidden" name="path" value="{% if path %}{{path}}/{{f}}{% else %}{{f}}{% endif %}">
+<button type="submit" class="delete-btn">删除</button>
+</form>
+{% else %}
+<span style="color: #999; font-size: 12px; margin-left: 10px;">🔒 初始文件</span>
+{% endif %}
+</li>
+{% endfor %}
+</ul>
+
+{% if total_pages > 1 %}
+<div style="margin: 10px 0; padding: 10px; background: #f9f9f9;">
+<strong>分页:</strong>
+{% if page > 1 %}
+<a href="/browse?path={{path|urlencode}}&page=1">首页</a>
+<a href="/browse?path={{path|urlencode}}&page={{page-1}}">上一页</a>
+{% endif %}
+<span style="margin: 0 10px;">第 {{page}} 页 / 共 {{total_pages}} 页</span>
+{% if page < total_pages %}
+<a href="/browse?path={{path|urlencode}}&page={{page+1}}">下一页</a>
+<a href="/browse?path={{path|urlencode}}&page={{total_pages}}">末页</a>
+{% endif %}
+</div>
+{% endif %}
+</div>
+
+<div class="upload-area-container">
+<div class="drop-zone" id="dropZone">
+<div class="drop-zone-icon">📤</div>
+<div class="drop-zone-text"><strong>拖拽上传</strong></div>
+<div class="drop-zone-text">将文件或文件夹拖到这里</div>
+<div class="drop-zone-text" style="font-size: 12px; color: #999;">或点击选择文件</div>
+<input type="file" id="fileInput" multiple webkitdirectory directory style="display: none;">
+</div>
+<div class="upload-progress" id="uploadProgress">
+<div class="progress-bar">
+<div class="progress-fill" id="progressFill"></div>
+</div>
+<div class="upload-status" id="uploadStatus"></div>
+</div>
+<div class="file-list-preview" id="fileListPreview"></div>
+</div>
+</div>
+
+<script>
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const uploadProgress = document.getElementById('uploadProgress');
+const progressFill = document.getElementById('progressFill');
+const uploadStatus = document.getElementById('uploadStatus');
+const fileListPreview = document.getElementById('fileListPreview');
+const currentPath = "{{path}}";
+
+// 点击选择文件
+dropZone.addEventListener('click', () => {
+    fileInput.click();
+});
+
+fileInput.addEventListener('change', (e) => {
+    handleFiles(e.target.files);
+});
+
+// 拖拽事件
+dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('dragover');
+});
+
+dropZone.addEventListener('dragleave', () => {
+    dropZone.classList.remove('dragover');
+});
+
+dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    
+    const items = e.dataTransfer.items;
+    const files = [];
+    
+    if (items) {
+        // 处理拖拽的文件和文件夹
+        const promises = [];
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i].webkitGetAsEntry();
+            if (item) {
+                promises.push(traverseFileTree(item, ''));
+            }
+        }
+        
+        Promise.all(promises).then(results => {
+            results.forEach(result => files.push(...result));
+            handleFiles(files);
+        });
+    } else {
+        handleFiles(e.dataTransfer.files);
+    }
+});
+
+// 遍历文件树（支持文件夹）
+function traverseFileTree(item, path) {
+    return new Promise((resolve) => {
+        if (item.isFile) {
+            item.file(file => {
+                file.relativePath = path + file.name;
+                resolve([file]);
+            });
+        } else if (item.isDirectory) {
+            const dirReader = item.createReader();
+            dirReader.readEntries(entries => {
+                const promises = [];
+                for (let i = 0; i < entries.length; i++) {
+                    promises.push(traverseFileTree(entries[i], path + item.name + '/'));
+                }
+                Promise.all(promises).then(results => {
+                    const files = [];
+                    results.forEach(result => files.push(...result));
+                    resolve(files);
+                });
+            });
+        }
+    });
+}
+
+// 处理文件上传
+async function handleFiles(files) {
+    if (files.length === 0) return;
+    
+    const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB
+    const MAX_FILES = 100;
+    
+    // 检查文件数量
+    if (files.length > MAX_FILES) {
+        alert(`一次最多上传 ${MAX_FILES} 个文件，当前选择了 ${files.length} 个文件`);
+        return;
+    }
+    
+    // 检查文件大小
+    let oversizedFiles = [];
+    for (let i = 0; i < files.length; i++) {
+        if (files[i].size > MAX_FILE_SIZE) {
+            oversizedFiles.push(files[i].name);
+        }
+    }
+    
+    if (oversizedFiles.length > 0) {
+        alert('以下文件超过 100MB 限制:\n' + oversizedFiles.slice(0, 5).join('\n') + 
+              (oversizedFiles.length > 5 ? '\n...' : ''));
+        return;
+    }
+    
+    // 显示文件列表
+    fileListPreview.style.display = 'block';
+    fileListPreview.innerHTML = '<strong>准备上传 ' + files.length + ' 个文件:</strong><br>';
+    
+    let totalSize = 0;
+    for (let i = 0; i < files.length; i++) {
+        totalSize += files[i].size;
+    }
+    
+    fileListPreview.innerHTML += '<div class="file-item">总大小: ' + formatFileSize(totalSize) + '</div><br>';
+    
+    for (let i = 0; i < Math.min(files.length, 10); i++) {
+        const file = files[i];
+        const displayPath = file.relativePath || file.name;
+        const size = formatFileSize(file.size);
+        fileListPreview.innerHTML += '<div class="file-item">📄 ' + displayPath + ' (' + size + ')</div>';
+    }
+    if (files.length > 10) {
+        fileListPreview.innerHTML += '<div class="file-item">... 还有 ' + (files.length - 10) + ' 个文件</div>';
+    }
+    
+    uploadProgress.style.display = 'block';
+    uploadStatus.className = 'upload-status';
+    uploadStatus.textContent = '正在上传...';
+    
+    let uploaded = 0;
+    let failed = 0;
+    let failedFiles = [];
+    
+    for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('path', currentPath);
+        formData.append('relative_path', file.relativePath || file.name);
+        
+        try {
+            const response = await fetch('/upload_ajax', {
+                method: 'POST',
+                body: formData
+            });
+            
+            const result = await response.json();
+            
+            if (result.status === 'success') {
+                uploaded++;
+            } else {
+                failed++;
+                failedFiles.push({name: file.relativePath || file.name, error: result.message});
+            }
+        } catch (error) {
+            failed++;
+            failedFiles.push({name: file.relativePath || file.name, error: error.message});
+        }
+        
+        // 更新进度
+        const progress = ((i + 1) / files.length) * 100;
+        progressFill.style.width = progress + '%';
+        uploadStatus.textContent = `上传中... ${i + 1}/${files.length}`;
+    }
+    
+    // 上传完成
+    if (failed === 0) {
+        uploadStatus.className = 'upload-status status-success';
+        uploadStatus.textContent = `✓ 成功上传 ${uploaded} 个文件！`;
+        setTimeout(() => {
+            location.reload();
+        }, 1500);
+    } else {
+        uploadStatus.className = 'upload-status status-error';
+        uploadStatus.innerHTML = `上传完成：成功 ${uploaded} 个，失败 ${failed} 个<br>`;
+        
+        // 显示失败文件详情
+        if (failedFiles.length > 0) {
+            uploadStatus.innerHTML += '<div style="margin-top: 10px; font-size: 12px; max-height: 100px; overflow-y: auto;">';
+            failedFiles.slice(0, 5).forEach(f => {
+                uploadStatus.innerHTML += `<div>❌ ${f.name}: ${f.error}</div>`;
+            });
+            if (failedFiles.length > 5) {
+                uploadStatus.innerHTML += `<div>... 还有 ${failedFiles.length - 5} 个失败</div>`;
+            }
+            uploadStatus.innerHTML += '</div>';
+        }
+    }
+}
+
+// 格式化文件大小
+function formatFileSize(bytes) {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+}
+</script>
+</body></html>
